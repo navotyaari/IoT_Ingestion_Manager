@@ -1,0 +1,30 @@
+[redis]
+url = "redis://redis:6379"
+db = 0
+
+[app]
+host = "0.0.0.0"
+port = 8000
+log_level = "INFO"
+
+[http]
+max_body_kb = 8
+
+[throughput]
+window_seconds = 60
+
+[workers]
+staleness_seconds = 30
+min = 1
+max = 10
+scale_up_per_worker = 1500
+scale_down_per_worker = 1000
+
+[readings]
+default_limit = 50
+max_limit = 500
+max_window_hours = 24
+
+[timestamps]
+skew_future_minutes = 5
+skew_past_hours = 24
