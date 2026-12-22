@@ -38,10 +38,19 @@ async def redis_client(test_config):
 @pytest.fixture
 def client(test_config):
     # Full TestClient wiring; relies on real Redis db 1 via test.toml.
+    # Flush db 1 around each test so state from one test (e.g. a sensor id)
+    # cannot leak into the next — mirrors the redis_client fixture's isolation.
+    import redis as redis_sync
     from fastapi.testclient import TestClient
 
     from app.__main__ import create_app
 
-    app = create_app(test_config)
-    with TestClient(app) as test_client:
-        yield test_client
+    sync_redis = redis_sync.Redis.from_url(test_config.redis.url, db=test_config.redis.db)
+    sync_redis.flushdb()
+    try:
+        app = create_app(test_config)
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        sync_redis.flushdb()
+        sync_redis.close()
