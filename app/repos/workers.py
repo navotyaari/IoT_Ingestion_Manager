@@ -15,11 +15,12 @@ class WorkersRepo:
         self._redis = redis
 
     async def register(self, worker_id: str, *, registered_at_iso: str) -> None:
+        # Truly idempotent: re-register must not clobber registered_at,
+        # processed_count, or last_heartbeat on an already-known worker.
         await self._redis.sadd(workers_set_key(), worker_id)
-        await self._redis.hset(
-            worker_hash_key(worker_id),
-            mapping={"registered_at": registered_at_iso, "processed_count": "0"},
-        )
+        hash_key = worker_hash_key(worker_id)
+        await self._redis.hsetnx(hash_key, "registered_at", registered_at_iso)
+        await self._redis.hsetnx(hash_key, "processed_count", "0")
 
     async def heartbeat(
         self, worker_id: str, *, processed_count: int, last_heartbeat_iso: str

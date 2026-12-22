@@ -59,6 +59,24 @@ async def test_deregister_unknown_worker_raises(redis_client) -> None:
         await repo.deregister("ghost")
 
 
+async def test_register_is_idempotent_and_preserves_state(redis_client) -> None:
+    # A second register with an existing worker_id must not reset the record.
+    # registered_at stays at its original value; processed_count and last_heartbeat survive.
+    repo = WorkersRepo(redis_client)
+    await repo.register("w1", registered_at_iso="2026-12-22T11:00:00+00:00")
+    await repo.heartbeat(
+        "w1", processed_count=99, last_heartbeat_iso="2026-12-22T11:05:00+00:00"
+    )
+
+    await repo.register("w1", registered_at_iso="2026-12-22T11:10:00+00:00")
+
+    hash_data = await redis_client.hgetall("worker:w1")
+    decoded = {k.decode(): v.decode() for k, v in hash_data.items()}
+    assert decoded["registered_at"] == "2026-12-22T11:00:00+00:00"
+    assert decoded["processed_count"] == "99"
+    assert decoded["last_heartbeat"] == "2026-12-22T11:05:00+00:00"
+
+
 async def test_list_all_returns_records(redis_client) -> None:
     repo = WorkersRepo(redis_client)
 
