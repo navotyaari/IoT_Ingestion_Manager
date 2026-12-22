@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -11,6 +12,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import Config, load_config
 from app.errors import register_error_handlers
+
+logger = logging.getLogger(__name__)
 from app.http import health as health_router
 from app.http import metrics as metrics_router
 from app.http import scaling as scaling_router
@@ -46,13 +49,26 @@ class BodySizeLimitMiddleware(BaseHTTPMiddleware):
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
-                if int(content_length) > self._max_bytes:
-                    return _payload_too_large_response()
+                declared = int(content_length)
             except ValueError:
-                pass
+                declared = None
+            if declared is not None and declared > self._max_bytes:
+                logger.warning(
+                    "http error %s %s -> 413 payload_too_large details=%s",
+                    request.method,
+                    request.url.path,
+                    {"content_length": declared, "max_bytes": self._max_bytes},
+                )
+                return _payload_too_large_response()
 
         body = await request.body()
         if len(body) > self._max_bytes:
+            logger.warning(
+                "http error %s %s -> 413 payload_too_large details=%s",
+                request.method,
+                request.url.path,
+                {"body_bytes": len(body), "max_bytes": self._max_bytes},
+            )
             return _payload_too_large_response()
 
         async def receive() -> dict:

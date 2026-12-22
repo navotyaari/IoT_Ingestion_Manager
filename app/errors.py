@@ -1,8 +1,11 @@
+import logging
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger(__name__)
 
 
 class DomainError(Exception):
@@ -73,24 +76,43 @@ def _render(status: int, code: str, message: str, details: dict[str, Any]) -> JS
     )
 
 
-async def _domain_handler(_request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, DomainError)
-    return _render(exc.status_code, exc.rendered_code, exc.message, exc.details)
-
-
-async def _validation_handler(_request: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, RequestValidationError)
-    return _render(
-        400,
-        "invalid_body",
-        "request body did not validate",
-        {"errors": exc.errors()},
+def _log_error(
+    request: Request, *, status_code: int, code: str, details: dict[str, Any]
+) -> None:
+    log_fn = logger.error if status_code >= 500 else logger.warning
+    log_fn(
+        "http error %s %s -> %d %s details=%s",
+        request.method,
+        request.url.path,
+        status_code,
+        code,
+        details,
     )
 
 
-async def _redis_unavailable_handler(_request: Request, exc: Exception) -> JSONResponse:
+async def _domain_handler(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, DomainError)
+    _log_error(
+        request,
+        status_code=exc.status_code,
+        code=exc.rendered_code,
+        details=exc.details,
+    )
+    return _render(exc.status_code, exc.rendered_code, exc.message, exc.details)
+
+
+async def _validation_handler(request: Request, exc: Exception) -> JSONResponse:
+    assert isinstance(exc, RequestValidationError)
+    details = {"errors": exc.errors()}
+    _log_error(request, status_code=400, code="invalid_body", details=details)
+    return _render(400, "invalid_body", "request body did not validate", details)
+
+
+async def _redis_unavailable_handler(request: Request, exc: Exception) -> JSONResponse:
     # Any raw Redis connection failure surfaces as the documented 503 shape.
-    return _render(503, "redis_unavailable", "redis is unavailable", {"cause": str(exc)})
+    details = {"cause": str(exc)}
+    _log_error(request, status_code=503, code="redis_unavailable", details=details)
+    return _render(503, "redis_unavailable", "redis is unavailable", details)
 
 
 def register_error_handlers(app: FastAPI) -> None:
