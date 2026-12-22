@@ -88,6 +88,18 @@ async def _validation_handler(_request: Request, exc: Exception) -> JSONResponse
     )
 
 
+async def _redis_unavailable_handler(_request: Request, exc: Exception) -> JSONResponse:
+    # Any raw Redis connection failure surfaces as the documented 503 shape.
+    return _render(503, "redis_unavailable", "redis is unavailable", {"cause": str(exc)})
+
+
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(DomainError, _domain_handler)
     app.add_exception_handler(RequestValidationError, _validation_handler)
+
+    try:
+        from redis.exceptions import RedisError
+
+        app.add_exception_handler(RedisError, _redis_unavailable_handler)
+    except ImportError:
+        pass
