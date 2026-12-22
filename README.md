@@ -71,3 +71,14 @@ All configuration lives in TOML files under `config/`. Three files are provided:
 - The scaling rule is a pure function. It has no I/O and is covered by unit tests without Redis.
 
 ## With more time
+
+- `ZREMRANGEBYRANK` trim per sensor to bound reading retention.
+- Probabilistic prune on the throughput write path (reduces unbounded growth between reads).
+- Authentication and multi-tenancy (per-tenant key namespacing).
+- Redis persistence (AOF/RDB) enabled, plus a secrets layer for connection credentials.
+- Pagination on list endpoints.
+- Prometheus / OpenTelemetry metrics emission.
+- CI configuration with linting and pre-commit hooks.
+- Load / latency verification harness.
+- Worker TTL for automatic stale-worker cleanup.
+- Richer sensor metadata responses (currently IDs-only).
