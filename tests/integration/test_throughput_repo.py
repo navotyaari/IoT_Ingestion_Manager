@@ -25,7 +25,8 @@ async def test_count_in_window_returns_entries_within_window(redis_client) -> No
         await repo.record(server_ts_ms=timestamp_ms)
 
     count = await repo.count_in_window(now_ms=now_ms, window_s=window_s)
-    assert count == 4
+    # cutoff = now_ms - window_s*1000 = 0; all 5 scores are >= 0, so all 5 count.
+    assert count == 5
 
 
 async def test_count_in_window_prunes_stale_entries(redis_client) -> None:
